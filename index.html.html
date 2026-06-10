@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> מסלול בלשי המחשבות - מַסְלוּל בַּיַּעַר הַצִּיּוּרִי</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700;800&display=swap');
+        body {
+            font-family: 'Assistant', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Full screen game, no scrolling */
+            background-color: #064e3b;
+        }
+
+        /* * RICH PAINTED FOREST BACKGROUND
+         * Uses multiple layered SVGs in background to create depth
+         */
+        .forest-world {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #064e3b;
+            background-image: 
+                radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.2) 0%, transparent 60%),
+                url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 100 100"><path d="M50 90 L30 110 L70 110 Z M50 60 L20 100 L80 100 Z M50 30 L10 70 L90 70 Z" fill="%23047857" opacity="0.4"/><path d="M20 70 L5 90 L35 90 Z M20 40 L-5 80 L45 80 Z" fill="%23065f46" opacity="0.6"/><path d="M85 85 L70 105 L100 105 Z M85 55 L60 95 L110 95 Z" fill="%23065f46" opacity="0.5"/></svg>'),
+                url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100"><path d="M50 95 L25 125 L75 125 Z M50 65 L10 110 L90 110 Z M50 30 L-10 80 L110 80 Z" fill="%23022c22" opacity="0.8"/></svg>');
+            background-size: 100% 100%, 150px, 300px;
+            z-index: 0;
+        }
+
+        /* Connecting Path Line */
+        .path-line {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 5;
+            pointer-events: none;
+        }
+        #winding-path {
+            stroke-dasharray: 20 20;
+            animation: dash-move 4s linear infinite;
+        }
+        @keyframes dash-move {
+            to { stroke-dashoffset: -40; }
+        }
+
+        /* Map Tiles Container */
+        #map-container {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 10;
+        }
+
+        .map-tile {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            transform: translate(50%, -50%); /* Center coordinate */
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 1.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.5);
+            transition: all 0.3s ease;
+            border: 4px solid;
+            color: white;
+            z-index: 15;
+        }
+
+        .tile-locked { background-color: #1e293b; border-color: #334155; color: #64748b; }
+        .tile-active { background-color: #f59e0b; border-color: #fcd34d; color: #78350f; cursor: pointer; animation: pulse-active 1.5s infinite; }
+        .tile-done   { background-color: #10b981; border-color: #34d399; color: white; }
+
+        @keyframes pulse-active {
+            0% { transform: translate(50%, -50%) scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+            70% { transform: translate(50%, -50%) scale(1.1); box-shadow: 0 0 0 15px rgba(245, 158, 11, 0); }
+            100% { transform: translate(50%, -50%) scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
+        /* Player Avatar */
+        #player-avatar {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            background-color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            box-shadow: 0 8px 15px rgba(0,0,0,0.4);
+            border: 3px solid #3b82f6;
+            z-index: 25;
+            transform: translate(50%, -100%); /* Slightly above the tile */
+            transition: right 1.5s ease-in-out, top 1.5s ease-in-out; /* The walking animation */
+        }
+
+        .avatar-bounce { animation: bounce-avatar 0.6s infinite alternate; }
+        @keyframes bounce-avatar {
+            0% { margin-top: 0px; }
+            100% { margin-top: -15px; }
+        }
+
+        .timer-fill { transition: width 1s linear; }
+
+        /* Situation Modal Custom Styles */
+        .sit-image {
+            width: 100%;
+            height: 200px;
+            object-fit: contain;
+            border-radius: 12px;
+            background-color: #f8fafc;
+            border: 2px solid #e2e8f0;
+            padding: 5px;
+        }
+
+        @media (max-width: 768px) {
+            .map-tile { width: 45px; height: 45px; font-size: 1.2rem; }
+            #player-avatar { width: 40px; height: 40px; font-size: 1.4rem; border-width: 2px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- FULL SCREEN FOREST MAP -->
+    <div class="forest-world"></div>
+
+    <!-- SVG Winding Path -->
+    <svg class="path-line" width="100%" height="100%" preserveAspectRatio="none">
+        <!-- Will be dynamically drawn to connect the coordinates -->
+        <path id="dynamic-path-bg" fill="none" stroke="#78350f" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="winding-path" fill="none" stroke="#d97706" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+
+    <!-- Map Elements (Tiles & Avatar) -->
+    <div id="map-container">
+        <!-- Tiles injected by JS -->
+        
+        <!-- Player -->
+        <div id="player-avatar" class="avatar-bounce">🚶</div>
+    </div>
+
+    <!-- TOP HUD OVERLAY -->
+    <div class="absolute top-4 left-4 right-4 z-20 flex justify-between items-start pointer-events-none">
+        <div class="bg-white/90 backdrop-blur rounded-2xl p-3 shadow-lg border border-white/50 pointer-events-auto">
+            <h1 class="text-xl font-black text-emerald-800">יַעַר הַחֲשִׁיבָה הַחִיּוּבִית 🌲</h1>
+        </div>
+        <div class="bg-white/90 backdrop-blur rounded-2xl p-3 shadow-lg border border-white/50 pointer-events-auto text-center">
+            <span class="text-xs font-bold text-slate-500 uppercase tracking-widest block">נְקֻדּוֹת</span>
+            <span class="text-2xl font-black text-amber-500"><span id="score-val">0</span> 🏆</span>
+        </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- START / UNLOCK SCREEN MODAL -->
+    <!-- ========================================== -->
+    <div id="start-overlay" class="fixed inset-0 bg-emerald-900/90 backdrop-blur-md z-50 flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-32 h-32 text-amber-400 mb-4 drop-shadow-lg">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418"></path>
+            </svg>
+        </div>
+        <h2 class="text-4xl md:text-5xl font-black text-white mb-6 drop-shadow-lg">מַסְלוּל הַמִּשְׁקָפַיִם הַחֶבְרָתִיִּים</h2>
+        <div class="bg-white p-6 rounded-3xl max-w-xl mb-8 text-right shadow-2xl border-4 border-emerald-500">
+            <p class="text-slate-800 text-lg leading-relaxed font-bold">
+                הַמַּטָּרָה שֶׁלָּכֶם הִיא לַחְצוֹת אֶת הַיַּעַר בְּהַצְלָחָה!<br>
+                בְּכָל תַּחֲנָה בַּמַּסְלוּל, הַדְּמוּת תַּעֲצֹר. עֲלֵיכֶם לִלְחֹץ עַל הַתַּחֲנָה, לְהָבִיט בַּמִּצְלָמָה הָאוֹבְיֶקְטִיבִית, לְהַמְתִּין 3 שְׁנִיּוֹת שֶׁל מַחֲשָׁבָה, וְלִבְחוֹר בְּמִשְׁקָפַיִם יְרֻקִּים כְּדֵי לְהִתְקַדֵּם לַתַּחֲנָה הַבָּאָה.
+            </p>
+        </div>
+        <button onclick="bootGameAudio()" class="bg-gradient-to-r from-amber-400 to-amber-600 hover:from-amber-500 hover:to-amber-700 text-amber-900 font-black text-2xl py-4 px-12 rounded-full shadow-[0_0_40px_rgba(251,191,36,0.5)] transform hover:scale-105 active:scale-95 transition duration-200 border-2 border-amber-200">
+            📢 הַתְחֵל מִשְׂחָק
+        </button>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- SITUATION POPUP MODAL (The Question Box) -->
+    <!-- ========================================== -->
+    <div id="situation-modal" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border-4 border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            
+            <!-- Modal Header -->
+            <div class="bg-slate-100 border-b border-slate-200 p-4 flex items-center justify-between">
+                <span class="font-black text-slate-500 bg-slate-200 py-1 px-3 rounded-lg">תַּחֲנָה <span id="modal-step-number">1</span> מִתּוֹךְ 8</span>
+                <button onclick="speakSit()" class="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-bold py-1.5 px-4 rounded-xl shadow active:scale-95 transition text-sm">
+                    <span>🔊 הַקְרֵא</span>
+                </button>
+            </div>
+
+            <!-- Modal Content (Scrollable) -->
+            <div class="p-4 md:p-6 overflow-y-auto flex-grow space-y-4">
+                
+                <h2 id="sit-title" class="text-2xl font-black text-slate-800 leading-snug text-center bg-indigo-50 py-3 px-4 rounded-xl border border-indigo-100"></h2>
+                
+                <!-- Image -->
+                <img id="sit-img" class="sit-image mx-auto shadow-sm" src="" alt="Situation Image" onerror="this.src='https://placehold.co/600x400/edf2f7/475569?text=Image+Not+Found'">
+                
+                <!-- CAMERA INSPECTION -->
+                <button id="cam-btn" onclick="inspectCamera()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-4 px-5 rounded-2xl shadow transition duration-200 flex items-center justify-between active:scale-98">
+                    <span class="flex items-center gap-3 text-lg">
+                        <span class="text-2xl">📷</span>
+                        <span>מִצְלָמָה (חוֹבָה לִלְחֹץ)</span>
+                    </span>
+                    <span id="cam-badge" class="bg-amber-500 text-white text-sm px-3 py-1 rounded-full font-black">לַחֲצוּ</span>
+                </button>
+
+                <!-- COUNTDOWN AREA -->
+                <div id="countdown-wrapper" class="hidden bg-slate-100 p-4 rounded-2xl border-2 border-slate-200 space-y-2 shadow-inner">
+                    <div class="flex items-center justify-between text-sm text-indigo-700 font-black">
+                        <span>⏳ הַשְּׁהָיָה וַחֲשִׁיבָה...</span>
+                        <span class="text-lg"><span id="countdown-num">3</span> שְׁנִיּוֹת</span>
+                    </div>
+                    <div class="w-full bg-slate-300 rounded-full h-3 overflow-hidden">
+                        <div id="countdown-bar" class="bg-indigo-600 h-full w-full timer-fill"></div>
+                    </div>
+                </div>
+
+                <!-- DIVERGING PATHS -->
+                <div id="path-selector-area" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <button id="red-path-btn" onclick="takePath('red')" disabled class="bg-rose-50 border-2 border-rose-200 opacity-50 text-slate-500 font-bold py-3 px-4 rounded-2xl flex flex-col justify-between items-start text-right transition-all duration-200 disabled:cursor-not-allowed">
+                        <span class="text-rose-600 font-black text-sm mb-2 block w-full border-b border-rose-200 pb-1">🔴 מִשְׁקָפַיִם אֲדֻמִּים</span>
+                        <span id="red-path-text" class="text-sm leading-snug"></span>
+                    </button>
+
+                    <button id="green-path-btn" onclick="takePath('green')" disabled class="bg-emerald-50 border-2 border-emerald-200 opacity-50 text-slate-500 font-bold py-3 px-4 rounded-2xl flex flex-col justify-between items-start text-right transition-all duration-200 disabled:cursor-not-allowed">
+                        <span class="text-emerald-700 font-black text-sm mb-2 block w-full border-b border-emerald-200 pb-1">🟢 מִשְׁקָפַיִם יְרֻקִּים</span>
+                        <span id="green-path-text" class="text-sm leading-snug"></span>
+                    </button>
+                </div>
+
+                <!-- FEEDBACK NOTICE BOX -->
+                <div id="interactive-feedback" class="p-4 rounded-2xl border-2 text-right hidden leading-relaxed font-bold text-base shadow-md"></div>
+                
+            </div>
+
+            <!-- Modal Footer -->
+            <div id="modal-footer" class="p-4 bg-slate-50 border-t border-slate-200 hidden">
+                <button id="next-step-btn" onclick="closeModalAndAdvance()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black text-xl py-3 px-6 rounded-xl shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                    <span>הַמְשֵׁךְ בַּמַּסְלוּל ➡️</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- SUCCESS FINALE PANEL -->
+    <!-- ========================================== -->
+    <div id="victory-screen" class="hidden fixed inset-0 bg-emerald-900/90 backdrop-blur-md z-50 flex flex-col items-center justify-center p-8 text-center">
+        <div class="w-40 h-40 mb-6 drop-shadow-2xl">
+            <svg class="text-amber-400 w-full h-full" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
+            </svg>
+        </div>
+        <h2 class="text-4xl md:text-6xl font-black text-white mb-4 drop-shadow-lg">🎉 כָּל הַכָּבוֹד!!! 🎉</h2>
+        <p class="text-emerald-100 text-xl md:text-2xl max-w-lg mb-8 leading-relaxed font-bold">
+            צְלַחְתֶּם אֶת יַעַר הַחֲשִׁיבָה הַחִיּוּבִית!<br>מְחִיאוֹת כַּפַּיִם סוֹעֲרוֹת עַל הַבְּחִירָה הַחֲכָמָה!
+        </p>
+        <div class="bg-white border-4 border-amber-400 p-6 rounded-3xl mb-8 shadow-2xl w-full max-w-sm">
+            <span class="text-sm text-slate-500 font-black block mb-2 uppercase tracking-wider">הַצִּיּוֹן הַסּוֹפִי שֶׁלָּכֶם:</span>
+            <span class="text-emerald-600 font-black text-6xl"><span id="victory-score">0</span> 🏆</span>
+        </div>
+        <button onclick="resetGamePath()" class="bg-slate-800 hover:bg-slate-900 text-white font-black text-xl py-4 px-10 rounded-full shadow-xl active:scale-95 transition border-2 border-slate-600">
+            🎮 לְשַׂחֵק שׁוּב מֵהַתְחָלָה
+        </button>
+    </div>
+
+    <!-- AUDIO FRAMEWORK, MAP GENERATION & LOGIC -->
+    <script>
+        const userImages = [
+            "https://i.postimg.cc/NFxSfBPF/dlt-hkyth-sgwrh.png",
+            "https://i.postimg.cc/nVK61GVY/hbr-l'-'nh-lslwm.png",
+            "https://i.postimg.cc/tRdLzNRc/l'-bhrw-'wty-lmshq.png",
+            "https://i.postimg.cc/L4krV347/myshw-zhq-sdybrty.png",
+            "https://i.postimg.cc/zDw9kFDk/yldh-'qph-'wty-btwr.png",
+            "https://i.postimg.cc/fW76vfWf/hbr-lqh-ly-'t-h'yprwn.png",
+            "https://i.postimg.cc/1R0LKrRY/ktbw-bqbwzh-bl'dy.png",
+            "https://i.postimg.cc/BbCkQ4w1/hmwrh-bqsh-ltqn.png",
+        ];
+
+        const situations = [
+            {
+                title: "דֶּלֶת הַכִּתָּה סְגוּרָה.",
+                camera: "אֵלּוּ הָעֻבְדּוֹת הַיְּבֵשׁוֹת. הַדֶּלֶת נְעוּלָה וְהַשִּׁעוּר כְּבָר הִתְחִיל בִּפְנִים.",
+                red: "'כֻּלָּם שׂוֹנְאִים אוֹתִי, בֶּטַח הַמּוֹרָה נָעֲלָה אוֹתָהּ בְּכַוָּנָה כְּדֵי שֶׁלֹּא אֶכָּנֵס וּמַמָּשׁ שׂוֹנֵאת אוֹתִי'.",
+                green: "'הָיָה הָמוֹן רַעַשׁ בַּמִּסְדְּרוֹן, אָז הַמּוֹרָה כְּנִרְאֶה סָגְרָה אֶת הַדֶּלֶת כְּדֵי לַעְזֹר לַתַּלְמִידִים לְהִתְרַכֵּז'.",
+                feedback: "כָּל הַכָּבוֹד! עָצַרְתֶּם, הִשְׁהֵיתֶם אֶת הַתְּגוּבָה וּבְחַרְתֶּם בְּמַחְשָׁבָה חִיּוּבִית וּמְקַדֶּמֶת!"
+            },
+            {
+                title: "חָבֵר לֹא עָנָה לְשָׁלוֹם.",
+                camera: "נוֹפַפְתָּ לְשָׁלוֹם לְחָבֵר שֶׁעָבַר בַּמִּסְדְּרוֹן, וְהוּא הִמְשִׁיךְ לָלֶכֶת קָדִימָה.",
+                red: "'הוּא כּוֹעֵס עָלַי, עָשִׂיתִי מַשֶּׁהוּ לֹא בְּסֵדֶר וּבִּגְלַל זֶה הוּא מִתְעַלֵּם מִמֶּנִּי וְלֹא רוֹצֶה לִהְיוֹת חָבֵר שֶׁלִּי יוֹתֵר'.",
+                green: "'הַמִּסְדְּרוֹן הָיָה מִמָּשׁ רוֹעֵשׁ, הוּא בֶּטַח לֹא שָׁמַע וְלֹא רָאָה אוֹתִי'.",
+                feedback: "נִפְלָא! הַהַשְׁהָיָה עָזְרָה לָנוּ לְהָבִּיט בַּמְּצִיאוּת וּלְהָבִין שֶׁלֹּא כָּל דָּבָר קָשׁוּר אֵלֵינוּ, וְהִצִּילָה אוֹתָנוּ מֵעֶצֶב מְיֻתָּר."
+            },
+            {
+                title: "לֹא בָּחֲרוּ אוֹתִי לַמִּשְׂחָק.",
+                camera: "הַיְּלָדִים בַּמִּגְרָשׁ חִלְּקוּ קְבוּצוֹת לְמִשְׂחָק, וְאַתָּה נִשְׁאַרְתָּ לַעֲמֹד בַּצַּד.",
+                red: "'אֲנִי גְּרוּעַ בַּמִּשְׂחָק הַזֶּה, אַף אֶחָד לֹא אוֹהֵב אוֹתִי וְאַף פַּעָּם לֹא יִרְצוּ אוֹתִי בַּקְּבוּצָה שֶׁלָּהֶם'.",
+                green: "'הֵם פָּשׁוּט חִלְּקוּ מַהֵר לְפִי מִי שֶׁעָמַד הֲכִי קָרוֹב. אֶגַּשׁ עַכְשָׁו וְאֲבַקֵּשׁ לְהִצְטָרֵף בְּצוּרָה מְסֻדֶּרֶת'.",
+                feedback: "מְעֻלֶּה! בִּמְקוֹם לְהֵעָלֵב וּלְהִסְתַּגֵּר, הַמִּשְׁקָפַיִם הַיְּרֻקִּים נוֹתְנִים לָנוּ כֹּחַ לִפְעֹל וּלְהִצְטָרֵף בְּשִׂמְחָה."
+            },
+            {
+                title: "מִישֶׁהוּ צָחַק כְּשֶׁדִּבַּרְתִּי.",
+                camera: "עָמַדְתָּ וְדִבַּרְתָּ וּבְאוֹתוֹ רֶגַע נִשְׁמַע קוֹל צְחוֹק מֵהַשֻּׁלְחָנוֹת מֵאָחוֹר.",
+                red: "'הֵם צוֹחֲקִים עָלַי! אָמַרְתִּי מַשֶּׁהוּ טִפְּשִׁי, כֻּלָּם לוֹעֲגִים לִי וַאֲנִי נִרְאֶה מִמָּשׁ מְגֻחָךְ'.",
+                green: "'מִישֶׁהוּ כְּנִרְאֶה סִפֵּר בְּדִיחָה אוֹ הֶרְאָה מַשֶּׁהוּ מַצְחִיק מֵאָחוֹר, זֶה בִּככָל לֹא קָשׁוּר אֵלַּי'.",
+                feedback: "אַלּוּפִים! הַהַפְרָדָה בֵּין הַמַּעֲשֶׂה שֶׁלָּנוּ לִתְגוּבַת הַסְּבִיבָה הִיא כְּלִי חָשׁוּב לִשְׁמִירָה עַל הַבִּטָּחוֹן הָעַצְמִי."
+            },
+            {
+                title: "יַלְדָּה עָקְפָה אוֹתִי בַּתּוּר.",
+                camera: "עָמַדְתָּ בַּתּוּר, וְיַלְדָּה אַחֶרֶת נִכְנְסָה לְּפָנֶיךָ.",
+                red: "'הִיא חֲצוּפָה, הִיא עוֹשָׂה אֶת זֶה בְּכַווָּנָה כְּדֵי לְעַצְבֵּן אוֹתִי וּלְזַלְזֵל בַּמָּקוֹם שֶׁלִּי וּבַתּוּר שֶׁלִּי'.",
+                green: "'הִיא כְּנִרְאֶה דִּבְּרָה עִם חֲבֵרָה וְלֹא שָׂמָה לֵב בִּככָל שֶׁעָמַדְתִּי שָׁם. אָגִיד לָהּ בַּעֲדִינוּת'.",
+                feedback: "יָפֶה מִאֹד! חֲשִׁיבָה חִיּוּבִית מוֹנַעַת כַּעַס וּמְאַפְשֶׁרֶת לָנוּ לִפְנוֹת בְּרוֹגַע וּבְנִימוּס כְּדֵי לִפְתֹּר אֶת הַבְּעָיָה."
+            },
+            {
+                title: "חָבֵר לָקַח אֶת הָעִפָּרוֹן.",
+                camera: "חָבֵר שֶׁיּוֹשֵׁב אִתְּךָ הוֹשִׁיט יָד וְלָקַח עִפָּרוֹן מִתּוֹךְ הַקַּלְמָר הַפָּתוּחַ שֶׁלְּךָ.",
+                red: "'הוּא גָּנַב לִי!!!  אֵין לוֹ כָּבוֹד אֵלַי אוֹ לַחֲפָצִים שֶׁלִּי, הוּא תָּמִיד לוֹקֵחַ בְּלִי לִשְׁאֹל'.",
+                green: "'הָעִפָּרוֹן שֶׁלּוֹ בְּדִיּוּק נִשְׁבַּר, הוּא הָיָה בְּאֶמְצַע כְּתִיבָה  וְשָׁכַח מֵרֹב מְהִירוּת לִבְקֹשׁ רְשׁוּת'.",
+                feedback: "מַדְהִים! עָצַרְתֶּם וּמְצָאתֶם הֶסְבֵּר הֶגְיוֹנִי כְּלַפֵּי הַחָבֵר. זֶה שׁוֹמֵר עַל חֲבֵרוּת טוֹבָה וּמוֹנֵעַ מְרִיבוֹת מְיֻתָּרוֹת."
+            },
+            {
+                title: "כָּתְבוּ בַּקְּבוּצָה בִּלְעָדַי.",
+                camera: "פָּתַחְתָּ אֶת הַטֶּלֶפוֹן וְרָאִיתָ צִלּוּם מָסָךְ שֶׁל קְבוּצַת וַואטְסְאַפּ שֶׁאַתָּה לֹא חָבֵר בָּהּ.",
+                red: "'הֵם עוֹשִׂים עָלַי חֵרֶם, הֵם שׂוֹנְאִים אוֹתִי וּמְדַבְּרִים עָלַי מֵאָחוֹרֵי הַגַּב '.",
+                green: "'הֵם פָּתְחוּ קְבוּצָה קְטַנָּה וּזְמַנִּית רַק כְּדֵי לְתָאֵם מְשִׂימָה סְפֶּצִיפִית שֶׁלָּהֶם'.",
+                feedback: "כָּל הַכָּבוֹד! לֹא הלכתם למסלול האדום הַשְּׁלִילִי הַמֵּצִיף. הַמִּשְׁקָפַיִם הַיְּרֻקִּים מְסַיְּעִים לָנוּ לִשְׁמֹר עַל שֶׁקֶט נַפְשִׁי וְרוֹגַע."
+            },
+            {
+                title: "הַמּוֹרָה בִּקְשָׁה לְתַקֵּן.",
+                camera: "הַמּוֹרָה הֶחְזִירָה לְךָ אֶת דַּף הָעֲבוֹדָה וְסִמְּנָה שְׁתֵּי טָעֻיּוֹת שֶׁצָּרִיךְ לְתַקֵּן.",
+                red: "'הַמּוֹרָה תָּמִיד מְחַפֶּשֶׂת אוֹתִי, הִיא חוֹשֶׁבֶת שֶׁאֲנִי תַּלְמִיד גְּרוּעַ וְלֹא מַעֲרִיכָה כְּלוּם מִמַּה שֶּׁאֲנִי עוֹשֶׂה'.",
+                green: "'הַמּוֹרָה מַאֲמִינָה בִּי וְיוֹדַעַת שֶׁאֲנִי מְסֻגָּל לְיוֹתֵר, הִיא רוֹצָה לַעְזֹר לִי לְהַצְלִיחַ וּלְהָבִין טוֹב יוֹתֵר'.",
+                feedback: "נִפְלָא בְּיוֹתֵר! זוֹהִי פַּרְשָׁנוּת מַצְמִיחָה. בִּמְקוֹם לִרְאוֹת בְּבִקֹּרֶת אִיּוּם, אֲנַחְנוּ רוֹאִים בָּהּ הִזְדַּמְּנוּת נֶהְדָּרָה לִלְמֹד וּלְהִשְׁתַּפֵּר!"
+            }
+        ];
+
+        // Mapped coordinates for the winding path on a 100% x 100% grid (Right %, Top %)
+        const tileCoords = [
+            { r: 15, t: 85 }, // Tile 1 (Start)
+            { r: 40, t: 75 }, // Tile 2
+            { r: 75, t: 80 }, // Tile 3
+            { r: 85, t: 50 }, // Tile 4
+            { r: 50, t: 45 }, // Tile 5
+            { r: 15, t: 40 }, // Tile 6
+            { r: 25, t: 15 }, // Tile 7
+            { r: 80, t: 15 }  // Tile 8 (End)
+        ];
+
+        let currentStep = 0;
+        let score = 0;
+        let cameraClicked = false;
+        let choiceMade = false;
+        let countdownInterval = null;
+        let audioCtx = null;
+
+        // Initialization
+        function buildMap() {
+            const container = document.getElementById('map-container');
+            const svgPathBase = document.getElementById('dynamic-path-bg');
+            const svgPathAnim = document.getElementById('winding-path');
+            
+            let pathString = `M ${100 - tileCoords[0].r}% ${tileCoords[0].t}% `;
+
+            tileCoords.forEach((coord, index) => {
+                // Add the tile element
+                const el = document.createElement('div');
+                el.className = `map-tile tile-locked`;
+                el.id = `map-tile-${index}`;
+                el.style.right = `${coord.r}%`;
+                el.style.top = `${coord.t}%`;
+                el.innerHTML = index + 1;
+                
+                // Clicking logic for the active tile
+                el.onclick = () => {
+                    if (index === currentStep) {
+                        openSituationModal();
+                    }
+                };
+
+                container.appendChild(el);
+
+                // Build smooth SVG curve logic
+                if (index > 0) {
+                    const prev = tileCoords[index - 1];
+                    // Create a control point for a bezier curve to make it look organic
+                    const ctrlR = (coord.r + prev.r) / 2 + (Math.random() * 20 - 10);
+                    const ctrlT = (coord.t + prev.t) / 2 + (Math.random() * 20 - 10);
+                    pathString += `Q ${100 - ctrlR}% ${ctrlT}% ${100 - coord.r}% ${coord.t}% `;
+                }
+            });
+
+            svgPathBase.setAttribute('d', pathString);
+            svgPathAnim.setAttribute('d', pathString);
+
+            updateMapVisuals();
+        }
+
+        function updateMapVisuals() {
+            tileCoords.forEach((coord, index) => {
+                const el = document.getElementById(`map-tile-${index}`);
+                el.className = 'map-tile'; // reset
+                if (index < currentStep) {
+                    el.classList.add('tile-done');
+                    el.innerHTML = "✔️";
+                } else if (index === currentStep) {
+                    el.classList.add('tile-active');
+                    el.innerHTML = "🎯";
+                } else {
+                    el.classList.add('tile-locked');
+                    el.innerHTML = index + 1;
+                }
+            });
+
+            // Move Avatar
+            const avatar = document.getElementById('player-avatar');
+            const activeCoord = tileCoords[currentStep] || tileCoords[tileCoords.length - 1];
+            avatar.style.right = `${activeCoord.r}%`;
+            avatar.style.top = `${activeCoord.t}%`;
+        }
+
+
+        // AUDIO FUNCTIONS
+        function bootGameAudio() {
+            try {
+                window.AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            } catch(e) {
+                console.warn('Web Audio not supported.');
+            }
+            
+            document.getElementById('start-overlay').classList.add('hidden');
+            buildMap();
+            
+            // Wait briefly then show hint
+            setTimeout(() => {
+                triggerBeep('green');
+            }, 1000);
+        }
+
+        function triggerBeep(kind) {
+            if (!audioCtx) return;
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                
+                if (kind === 'applause') {
+                    let dur = 3; let oscCount = 30;
+                    for (let i = 0; i < oscCount; i++) {
+                        let delay = Math.random() * dur;
+                        setTimeout(() => {
+                            try {
+                                let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain();
+                                osc.connect(gain); gain.connect(audioCtx.destination);
+                                osc.type = 'square'; osc.frequency.setValueAtTime(100 + Math.random() * 500, audioCtx.currentTime);
+                                gain.gain.setValueAtTime(0.05, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+                            } catch(err){}
+                        }, delay * 1000);
+                    }
+                    return;
+                }
+
+                let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+
+                if (kind === 'camera') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.2, audioCtx.currentTime); osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+                } else if (kind === 'countdown') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime); osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+                } else if (kind === 'green') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.3, audioCtx.currentTime); osc.start();
+                    osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); osc.stop(audioCtx.currentTime + 0.3);
+                } else if (kind === 'red') {
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.2, audioCtx.currentTime); osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+                }
+            } catch (err) { console.error(err); }
+        }
+
+        // FOOTSTEPS SOUND (White Noise Burst)
+        function playFootsteps() {
+            if (!audioCtx) return;
+            let stepCount = 0;
+            let stepInterval = setInterval(() => {
+                try {
+                    let bufferSize = audioCtx.sampleRate * 0.1; 
+                    let buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    let data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                    
+                    let noise = audioCtx.createBufferSource(); noise.buffer = buffer;
+                    let filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 400; 
+                    let gain = audioCtx.createGain(); gain.gain.setValueAtTime(0.4, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                    
+                    noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+                    noise.start();
+                } catch(e) {}
+                
+                stepCount++;
+                if (stepCount >= 4) clearInterval(stepInterval);
+            }, 300);
+        }
+
+        function speakNarrative(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                // מנקה ניקוד ואימוג'ים כדי להבטיח הקראה בעברית נטו בלי מילים באנגלית
+                let normalizedText = text.replace(/[\u0591-\u05C7]/g, "");
+                normalizedText = normalizedText.replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{1FB00}-\u{1FBFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '');
+                
+                let utterance = new SpeechSynthesisUtterance(normalizedText);
+                utterance.lang = 'he-IL';
+                utterance.rate = 0.85;
+
+                const voices = window.speechSynthesis.getVoices();
+                const cleanVoice = voices.find(v => v.lang.includes('he') || v.lang.includes('IL'));
+                if (cleanVoice) utterance.voice = cleanVoice;
+
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        function haltSynthesizer() {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        }
+
+        // MODAL LOGIC
+        function openSituationModal() {
+            cameraClicked = false;
+            choiceMade = false;
+            clearInterval(countdownInterval);
+            haltSynthesizer();
+
+            const data = situations[currentStep];
+
+            document.getElementById('modal-step-number').innerText = currentStep + 1;
+            document.getElementById('sit-title').innerText = data.title;
+            document.getElementById('red-path-text').innerText = data.red;
+            document.getElementById('green-path-text').innerText = data.green;
+            document.getElementById('sit-img').src = userImages[currentStep];
+
+            document.getElementById('cam-btn').disabled = false;
+            document.getElementById('cam-badge').innerText = "לַחֲצוּ";
+            document.getElementById('cam-badge').className = "bg-amber-500 text-white text-sm px-3 py-1 rounded-full font-black";
+
+            const redBtn = document.getElementById('red-path-btn');
+            const greenBtn = document.getElementById('green-path-btn');
+            redBtn.disabled = true; greenBtn.disabled = true;
+            redBtn.className = "bg-rose-50 border-2 border-rose-200 opacity-50 text-slate-500 font-bold py-3 px-4 rounded-2xl flex flex-col justify-between items-start text-right transition-all duration-200 disabled:cursor-not-allowed";
+            greenBtn.className = "bg-emerald-50 border-2 border-emerald-200 opacity-50 text-slate-500 font-bold py-3 px-4 rounded-2xl flex flex-col justify-between items-start text-right transition-all duration-200 disabled:cursor-not-allowed";
+
+            document.getElementById('countdown-wrapper').classList.add('hidden');
+            document.getElementById('interactive-feedback').classList.add('hidden');
+            document.getElementById('modal-footer').classList.add('hidden');
+
+            document.getElementById('situation-modal').classList.remove('hidden');
+            speakSit();
+        }
+
+        function speakSit() {
+            speakNarrative(`סִיטוּאָצְיָה: ${situations[currentStep].title}`);
+        }
+
+        function inspectCamera() {
+            if (cameraClicked) return;
+            cameraClicked = true;
+
+            triggerBeep('camera');
+            document.getElementById('cam-btn').disabled = true;
+            document.getElementById('cam-badge').innerText = "נִצְפָּה 📷";
+            document.getElementById('cam-badge').className = "bg-slate-500 text-white text-sm px-3 py-1 rounded-full font-black";
+
+            const data = situations[currentStep];
+            const feedback = document.getElementById('interactive-feedback');
+            feedback.classList.remove('hidden');
+            feedback.innerText = `📷 עֻבְדּוֹת: ${data.camera}`;
+            feedback.className = "p-3 rounded-xl border-2 text-right leading-relaxed font-bold text-base bg-blue-50 border-blue-300 text-blue-900";
+
+            speakNarrative(data.camera);
+
+            let timeLeft = 3;
+            document.getElementById('countdown-wrapper').classList.remove('hidden');
+            document.getElementById('countdown-num').innerText = timeLeft;
+            const countdownBar = document.getElementById('countdown-bar');
+            countdownBar.style.width = '100%';
+
+            countdownInterval = setInterval(() => {
+                timeLeft--;
+                triggerBeep('countdown');
+                countdownBar.style.width = `${(timeLeft / 3) * 100}%`;
+
+                if (timeLeft > 0) {
+                    document.getElementById('countdown-num').innerText = timeLeft;
+                } else {
+                    clearInterval(countdownInterval);
+                    document.getElementById('countdown-wrapper').classList.add('hidden');
+
+                    const redBtn = document.getElementById('red-path-btn');
+                    const greenBtn = document.getElementById('green-path-btn');
+                    redBtn.disabled = false; greenBtn.disabled = false;
+                    redBtn.classList.remove('opacity-50'); greenBtn.classList.remove('opacity-50');
+                    redBtn.classList.add('border-rose-500', 'text-slate-800', 'hover:bg-rose-100');
+                    greenBtn.classList.add('border-emerald-500', 'text-slate-800', 'hover:bg-emerald-100');
+                }
+            }, 1000);
+        }
+
+        function takePath(type) {
+            const data = situations[currentStep];
+            const feedback = document.getElementById('interactive-feedback');
+
+            if (type === 'red') {
+                triggerBeep('red');
+                feedback.innerText = `🔴 ${data.red}\n\nזוֹ פַּרְשָׁנוּת מֵצִיפָה. נַסּוּ לִבְחֹר בַּמַּסְלוּל הַיָּרֹק!`;
+                feedback.className = "p-4 rounded-xl border-2 text-right leading-relaxed font-bold text-base bg-rose-50 border-rose-300 text-rose-900";
+                speakNarrative(data.red);
+            } 
+            else if (type === 'green') {
+                triggerBeep('applause');
+                feedback.innerText = `🟢 ${data.green}\n\n${data.feedback}`;
+                feedback.className = "p-4 rounded-xl border-2 text-right leading-relaxed font-bold text-base bg-emerald-50 border-emerald-300 text-emerald-900";
+                speakNarrative(data.feedback);
+
+                if (!choiceMade) {
+                    score += 10;
+                    document.getElementById('score-val').innerText = score;
+                }
+
+                choiceMade = true;
+                document.getElementById('red-path-btn').disabled = true;
+                document.getElementById('red-path-btn').classList.add('opacity-50', 'cursor-not-allowed');
+                document.getElementById('green-path-btn').classList.add('ring-4', 'ring-emerald-400');
+                
+                document.getElementById('modal-footer').classList.remove('hidden');
+            }
+        }
+
+        function closeModalAndAdvance() {
+            haltSynthesizer();
+            document.getElementById('situation-modal').classList.add('hidden');
+            
+            // Play footstep sounds while animating to next tile
+            playFootsteps();
+            
+            currentStep++;
+            if (currentStep < situations.length) {
+                updateMapVisuals();
+            } else {
+                updateMapVisuals();
+                setTimeout(() => {
+                    document.getElementById('victory-score').innerText = score;
+                    document.getElementById('victory-screen').classList.remove('hidden');
+                    triggerBeep('applause');
+                }, 1500); // Wait for avatar to finish moving
+            }
+        }
+
+        function resetGamePath() {
+            currentStep = 0;
+            score = 0;
+            document.getElementById('score-val').innerText = score;
+            document.getElementById('victory-screen').classList.add('hidden');
+            
+            // Clean up dynamically added map tiles before rebuilding
+            document.querySelectorAll('.map-tile').forEach(e => e.remove());
+            buildMap();
+        }
+
+    </script>
+</body>
+</html>
